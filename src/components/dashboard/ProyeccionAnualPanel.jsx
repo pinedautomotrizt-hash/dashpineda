@@ -10,7 +10,6 @@ import ReprocesosAnualPanel from './ReprocesosAnualPanel';
 const hoy = new Date();
 const anioActual = hoy.getFullYear();
 const mesActual = hoy.getMonth() + 1;
-const diasDelMesActual = new Date(anioActual, mesActual, 0).getDate();
 const DASH = '\u2014';
 // Cuantos meses cerrados entran al promedio que proyecta el mes en curso.
 // Es una ventana movil: en octubre promedia julio-agosto-setiembre, en
@@ -94,6 +93,26 @@ export default function ProyeccionAnualPanel() {
     return mapa;
   }, [data]);
 
+  // Mes en curso: ultimo dia con facturacion este año y lo facturado el año
+  // pasado del dia 1 a ese mismo dia, por sede.
+  const mismosDiasPorSede = useMemo(() => {
+    const porSede = new Map();
+    (data?.mesEnCurso || []).forEach((fila) => {
+      const sede = porSede.get(fila.local_nombre) || { dias: [], ultimoDia: 0 };
+      sede.dias.push({ anio: Number(fila.anio), dia: Number(fila.dia), facturado: Number(fila.facturado || 0) });
+      if (Number(fila.anio) === anioActual) sede.ultimoDia = Math.max(sede.ultimoDia, Number(fila.dia));
+      porSede.set(fila.local_nombre, sede);
+    });
+    const mapa = new Map();
+    porSede.forEach(({ dias, ultimoDia }, sede) => {
+      const anterior = dias
+        .filter((d) => d.anio === anioActual - 1 && d.dia <= ultimoDia)
+        .reduce((suma, d) => suma + d.facturado, 0);
+      mapa.set(sede, { ultimoDia, anterior });
+    });
+    return mapa;
+  }, [data]);
+
   const metas = data?.metas || {};
   const sedes = Object.keys(metas);
 
@@ -116,6 +135,7 @@ export default function ProyeccionAnualPanel() {
                   facturadoPorCelda={facturadoPorCelda}
                   unidadesPorCelda={unidadesPorCelda}
                   diasCubiertos={diasCubiertosPorSede.get(sede) ?? 0}
+                  mismosDias={mismosDiasPorSede.get(sede) || null}
                 />
               ))}
               {!loading && !sedes.length && (
@@ -130,7 +150,7 @@ export default function ProyeccionAnualPanel() {
   );
 }
 
-function SedeProyeccion({ sede, metasPorAnio, facturadoPorCelda, unidadesPorCelda, diasCubiertos }) {
+function SedeProyeccion({ sede, metasPorAnio, facturadoPorCelda, unidadesPorCelda, diasCubiertos, mismosDias }) {
   const anios = Object.keys(metasPorAnio).map(Number).sort((a, b) => a - b);
 
   const valor = (anio, mes) => facturadoPorCelda.get(`${sede}|${anio}|${mes}`) || 0;
@@ -172,6 +192,7 @@ function SedeProyeccion({ sede, metasPorAnio, facturadoPorCelda, unidadesPorCeld
               unidades={unidades}
               esFuturo={esFuturo}
               diasCubiertos={diasCubiertos}
+              mismosDias={mismosDias}
             />
           );
         })}
@@ -180,14 +201,17 @@ function SedeProyeccion({ sede, metasPorAnio, facturadoPorCelda, unidadesPorCeld
   );
 }
 
-function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, diasCubiertos }) {
+function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, mismosDias }) {
   const meses = MONTH_NAMES.map((_, index) => index + 1);
   const alcanceAnual = meses.reduce((suma, mes) => suma + (esFuturo(anio, mes) ? 0 : valor(anio, mes)), 0);
   const unidadesAnuales = meses.reduce((suma, mes) => suma + (esFuturo(anio, mes) ? 0 : unidades(anio, mes)), 0);
-  const metaAnual = meses.reduce(
-    (suma, mes) => suma + (esFuturo(anio, mes) ? 0 : metaDelMes(metaAnio, mes)),
-    0,
-  );
+  // El mes en curso no entra en la meta ni en el % de alcance del total hasta
+  // que cierre: con pocos dias facturados hundiria el porcentaje del año.
+  const esMesEnCurso = (mes) => anio === anioActual && mes === mesActual;
+  const mesCerrado = (mes) => !esFuturo(anio, mes) && !esMesEnCurso(mes);
+  const metaAnual = meses.reduce((suma, mes) => suma + (mesCerrado(mes) ? metaDelMes(metaAnio, mes) : 0), 0);
+  const alcanceCerrado = meses.reduce((suma, mes) => suma + (mesCerrado(mes) ? valor(anio, mes) : 0), 0);
+  const porcentajeAnual = metaAnual ? (alcanceCerrado / metaAnual) * 100 : null;
   // El ticket se calcula sobre las mismas unidades (placas unicas) que se
   // usan para la proyeccion. El volumen estimado sale del promedio reciente:
   // junio, julio, agosto y el mes actual proyectado por avance del mes.
@@ -212,68 +236,35 @@ function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, di
       // Sin datos hacia atras no tiene sentido seguir: promediar ceros de meses
       // que nunca se cargaron hundiria la proyeccion.
       if (!delMes) break;
-      recogidos.push(delMes);
+      recogidos.push({ unidades: delMes, venta: valor(anioCursor, mesCursor) });
       mesCursor -= 1;
     }
     return recogidos;
   };
 
-  const unidadesVentana = ventanaPromedio();
-  const promedioUnidadesRecientes = unidadesVentana.length
-    ? Math.round(unidadesVentana.reduce((suma, valorMes) => suma + valorMes, 0) / unidadesVentana.length)
-    : null;
+  const mesesVentana = ventanaPromedio();
+  const unidadesVentana = mesesVentana.reduce((suma, m) => suma + m.unidades, 0);
+  const promedioUnidadesRecientes = mesesVentana.length ? Math.round(unidadesVentana / mesesVentana.length) : null;
+  // Ticket con el que se proyecta: el de esos MISMOS 3 meses cerrados, para no
+  // proyectar el volumen reciente con el precio promedio de todo el año.
+  const ticketProyeccion = unidadesVentana
+    ? mesesVentana.reduce((suma, m) => suma + m.venta, 0) / unidadesVentana
+    : ticketAcumulado;
 
-  // Proyeccion del mes en curso: mezcla entre el ritmo real y el historico,
-  // ponderada por cuanto del mes lleva cargado.
-  //
-  // Al dia 1 el ritmo medido no dice nada -- una sola jornada buena o mala
-  // moveria el mes entero -- asi que casi todo el peso lo lleva el historico.
-  // Conforme avanzan los dias el peso se invierte, y cerca de fin de mes manda
-  // lo que de verdad paso. El divisor son los dias CARGADOS, no los del
-  // calendario: la importacion va uno o dos dias atras y repartir lo facturado
-  // entre dias sin cargar hunde la cifra.
-  const proyectarUnidadesMesActual = () => {
-    const unidadesActuales = unidades(anio, mesActual);
-    if (!diasCubiertos || !unidadesActuales) return promedioUnidadesRecientes ?? 0;
-
-    const ritmo = (unidadesActuales / diasCubiertos) * diasDelMesActual;
-    if (!promedioUnidadesRecientes) return Math.round(ritmo);
-
-    const avance = Math.min(1, diasCubiertos / diasDelMesActual);
-    return Math.round(ritmo * avance + promedioUnidadesRecientes * (1 - avance));
-  };
-
+  // El mes en curso se proyecta igual que los futuros (promedio de los 3 meses
+  // cerrados), como se proyecta al empezar el mes: la cifra no se mueve con
+  // los dias que se van cargando.
   const unidadesEstimadas = (mes) => {
     if (!esAnioActual || mes < mesActual) return null;
-    if (mes === mesActual) return proyectarUnidadesMesActual();
     return promedioUnidadesRecientes;
   };
   const esMesProyectado = (mes) => esAnioActual && mes >= mesActual;
 
-  // Un mes YA CERRADO muestra exactamente su alcance real: la proyeccion solo
-  // estima lo que todavia no paso (mes en curso y futuros). Asi, cuando un mes
-  // termina, su proyeccion queda igual a lo facturado y la cifra anual es
-  // "real hasta hoy + estimado de lo que falta".
-  const proyeccionBaseMes = (mes) => {
-    if (esMesProyectado(mes)) return (unidadesEstimadas(mes) || 0) * (ticketAcumulado || 0);
-    if (esFuturo(anio, mes)) return 0;
-    return valor(anio, mes);
-  };
-  // El +5% solo se aplica a meses todavia proyectados (desde octubre): un mes
-  // que ya cerro conserva su alcance real, sin incremento.
-  const proyeccionConIncrementoMes = (mes) => (
-    esMesProyectado(mes) && mes >= MES_INICIO_INCREMENTO_PROYECCION
-      ? proyeccionBaseMes(mes) * Math.pow(
-        1 + INCREMENTO_TALLER_AUTOMOTRIZ,
-        mes - MES_INICIO_INCREMENTO_PROYECCION + 1,
-      )
-      : proyeccionBaseMes(mes)
-  );
-  // Proyeccion que se habria hecho al empezar cada mes ya cerrado, con el
-  // mismo metodo: promedio de OT de los 3 meses cerrados anteriores × ticket
+  // Proyeccion que se hizo al empezar cada mes ya cerrado, con el mismo
+  // metodo: promedio de OT de los 3 meses cerrados anteriores × ticket
   // acumulado del año hasta el mes previo (en enero, el ticket del año
-  // anterior). Sirve para medir que tan bien acierta la proyeccion.
-  const proyeccionRetroMes = (mes) => {
+  // anterior). Devuelve tambien las OT y el ticket usados.
+  const detalleRetroMes = (mes) => {
     if (!esAnioActual || mes >= mesActual) return null;
     const recogidos = [];
     let mesCursor = mes - 1;
@@ -300,8 +291,32 @@ function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, di
       unidadesTicket += unidades(anioTicket, m);
     }
     if (!unidadesTicket) return null;
-    return promedio * (ventas / unidadesTicket);
+    const ticket = ventas / unidadesTicket;
+    return { unidades: promedio, ticket, valor: promedio * ticket };
   };
+  const proyeccionRetroMes = (mes) => detalleRetroMes(mes)?.valor ?? null;
+
+  // Proyeccion base: en los meses cerrados, lo que se proyecto para ese mes
+  // (para comparar contra el Alcance real); en el mes en curso y los futuros,
+  // OT estimadas × ticket.
+  const proyeccionBaseMes = (mes) => {
+    if (esMesProyectado(mes)) return (unidadesEstimadas(mes) || 0) * (ticketProyeccion || 0);
+    if (esFuturo(anio, mes)) return 0;
+    const retro = proyeccionRetroMes(mes);
+    return retro ?? valor(anio, mes);
+  };
+  // +5% sobre la proyeccion base: en los meses cerrados una sola vez; en el mes en curso
+  // y los futuros (desde octubre) se acumula mes a mes (mes actual x1.05, siguiente x1.05^2...).
+  const factorIncremento = (mes) => {
+    if (!esAnioActual || esFuturo(anio, mes) && !esMesProyectado(mes)) return 1;
+    if (esMesProyectado(mes)) {
+      if (mes < MES_INICIO_INCREMENTO_PROYECCION) return 1;
+      const pasos = mes - Math.max(mesActual, MES_INICIO_INCREMENTO_PROYECCION) + 1;
+      return Math.pow(1 + INCREMENTO_TALLER_AUTOMOTRIZ, pasos);
+    }
+    return proyeccionRetroMes(mes) !== null ? 1 + INCREMENTO_TALLER_AUTOMOTRIZ : 1;
+  };
+  const proyeccionConIncrementoMes = (mes) => proyeccionBaseMes(mes) * factorIncremento(mes);
   const alcanceVsRetro = (mes) => {
     const proyectado = proyeccionRetroMes(mes);
     return proyectado ? (valor(anio, mes) / proyectado) * 100 : null;
@@ -372,14 +387,21 @@ function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, di
               const futuro = esFuturo(anio, mes);
               const metaMes = metaDelMes(metaAnio, mes);
               const porcentaje = futuro || !metaMes ? null : (valor(anio, mes) / metaMes) * 100;
+              if (esMesEnCurso(mes)) {
+                return (
+                  <td key={mes} className="px-2 py-1.5 text-right text-xs italic text-slate-400" title={porcentaje === null ? undefined : `Avance parcial: ${pct(porcentaje)}`}>
+                    En curso
+                  </td>
+                );
+              }
               return (
                 <td key={mes} className={`px-2 py-1.5 text-right ${toneAlcance(porcentaje)}`}>
                   {porcentaje === null ? '—' : pct(porcentaje)}
                 </td>
               );
             })}
-            <td className={`px-3 py-1.5 text-right ${toneAlcance(metaAnual ? (alcanceAnual / metaAnual) * 100 : null)}`}>
-              {metaAnual ? pct((alcanceAnual / metaAnual) * 100) : '—'}
+            <td className={`px-3 py-1.5 text-right ${toneAlcance(porcentajeAnual)}`}>
+              {porcentajeAnual === null ? '—' : pct(porcentajeAnual)}
             </td>
           </tr>
 
@@ -390,11 +412,17 @@ function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, di
                 Variación vs. {anioAnterior}
               </td>
               {meses.map((mes) => {
-                const anterior = valor(anioAnterior, mes);
-                const actual = esFuturo(anio, mes) ? null : valor(anio, mes);
+                // Mes en curso: contra los mismos dias del año anterior.
+                const parcial = esMesEnCurso(mes) && mismosDias?.ultimoDia;
+                const anterior = parcial ? mismosDias.anterior : valor(anioAnterior, mes);
+                const actual = esFuturo(anio, mes) || (esMesEnCurso(mes) && !parcial) ? null : valor(anio, mes);
                 const variacion = actual === null || !anterior ? null : ((actual - anterior) / anterior) * 100;
                 return (
-                  <td key={mes} className="px-2 py-1.5 text-right">
+                  <td
+                    key={mes}
+                    className="px-2 py-1.5 text-right"
+                    title={parcial ? `1 al ${mismosDias.ultimoDia}: ${money(actual)} vs. ${money(anterior)} en ${anioAnterior}` : undefined}
+                  >
                     <VariationBadge value={variacion} />
                   </td>
                 );
@@ -410,23 +438,27 @@ function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, di
             <>
               <tr className="border-t border-slate-100 bg-indigo-50/50">
                 <td className="sticky left-0 z-10 bg-indigo-50/50 px-3 py-1.5 text-left font-medium text-indigo-800">Unidades estimadas</td>
-                {meses.map((mes) => (
-                  <td key={mes} className="px-2 py-1.5 text-right text-indigo-800">
-                    {esMesProyectado(mes) && unidadesEstimadas(mes) !== null
-                      ? Number(unidadesEstimadas(mes)).toLocaleString('es-PE')
-                      : DASH}
-                  </td>
-                ))}  
-                <td className="px-3 py-1.5 text-right text-indigo-800">Prom. Jun-{MONTH_NAMES[mesActual - 1]}</td>
+                {meses.map((mes) => {
+                  const estimadas = esMesProyectado(mes) ? unidadesEstimadas(mes) : detalleRetroMes(mes)?.unidades;
+                  return (
+                    <td key={mes} className="px-2 py-1.5 text-right text-indigo-800">
+                      {estimadas != null ? Number(estimadas).toLocaleString('es-PE') : DASH}
+                    </td>
+                  );
+                })}
+                <td className="px-3 py-1.5 text-right text-indigo-800">Prom. 3 meses previos</td>
               </tr>
               <tr className="border-t border-slate-100 bg-indigo-50/50">
                 <td className="sticky left-0 z-10 bg-indigo-50/50 px-3 py-1.5 text-left font-medium text-indigo-800">Ticket estimado</td>
-                {meses.map((mes) => (
-                  <td key={mes} className="px-2 py-1.5 text-right text-indigo-800">
-                    {esMesProyectado(mes) && ticketAcumulado !== null ? money(ticketAcumulado) : DASH}
-                  </td>
-                ))}
-                <td className="px-3 py-1.5 text-right font-semibold text-indigo-800">{ticketAcumulado === null ? DASH : money(ticketAcumulado)}</td>
+                {meses.map((mes) => {
+                  const ticket = esMesProyectado(mes) ? ticketProyeccion : detalleRetroMes(mes)?.ticket;
+                  return (
+                    <td key={mes} className="px-2 py-1.5 text-right text-indigo-800">
+                      {ticket != null ? money(ticket) : DASH}
+                    </td>
+                  );
+                })}
+                <td className="px-3 py-1.5 text-right font-semibold text-indigo-800">{ticketProyeccion === null ? DASH : money(ticketProyeccion)}</td>
               </tr>
 
               <tr className="border-t border-indigo-100 bg-indigo-50/50">
@@ -481,9 +513,10 @@ function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, di
       {esAnioActual && (
         <div className="rounded-lg border border-indigo-100 bg-indigo-50 px-4 py-3 text-xs leading-5 text-indigo-900">
           <span className="font-semibold">¿Cómo se calcula la proyección?</span>{' '}
-          Suma el alcance real de los meses cerrados y, para el mes actual y los futuros, usa
-          OT × ticket promedio acumulado. A esos meses proyectados se les aplica
-          un incremento acumulativo de 5% mensual desde octubre.
+          En cada mes es OT estimadas × ticket estimado. En los meses cerrados muestra lo que se proyectó al
+          empezar ese mes (promedio de OT de los 3 meses anteriores × ticket acumulado hasta el mes previo), para
+          compararlo con el Alcance real. En el mes actual y los futuros usa el promedio de OT × ticket promedio de los
+          3 últimos meses cerrados. La Proyección + 5% suma 5% a cada mes cerrado; en los meses proyectados se acumula (el mes actual +5%, el siguiente +5% sobre ese, etc.).
           <br />
           <span className="font-semibold">Proyección meses pasados:</span>{' '}
           lo que se habría proyectado al empezar cada mes ya cerrado (promedio de OT de los 3 meses
