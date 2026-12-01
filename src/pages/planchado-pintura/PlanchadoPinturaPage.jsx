@@ -227,6 +227,7 @@ function PlanchadoPinturaDashboard({ sidebarCollapsed }) {
       ],
       series: [
         { name: 'OT recibidas', type: 'bar', data: filas.map((f) => f.recibidas), itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] } },
+        { name: 'OT terminadas', type: 'bar', data: filas.map((f) => f.terminadas), itemStyle: { color: '#64748b', borderRadius: [4, 4, 0, 0] } },
         {
           name: 'Lead time promedio', type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 7,
           data: filas.map((f) => (f.ltPromedio == null ? null : Number(f.ltPromedio.toFixed(1)))),
@@ -267,7 +268,7 @@ function PlanchadoPinturaDashboard({ sidebarCollapsed }) {
         <div className="rounded-lg bg-white p-3 text-slate-900 shadow-sm">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-[150px_170px_240px_44px]">
             <label className="text-xs font-medium text-slate-500">
-              Mes de recepción
+              Mes
               <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="mt-1 h-10 w-full rounded-md border border-slate-200 px-2 text-sm text-slate-950" />
             </label>
             <label className="text-xs font-medium text-slate-500">
@@ -305,8 +306,8 @@ function PlanchadoPinturaDashboard({ sidebarCollapsed }) {
 
         {/* Indicadores del mes */}
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-          <Card label="OT recibidas" value={number.format(resumen?.recibidas || 0)} hint={`${number.format(anterior?.recibidas || 0)} el mes anterior`} icon={CarFront} tone="blue" />
-          <Card label="Terminadas" value={number.format(resumen?.terminadas || 0)} hint={`${number.format(resumen?.enTaller || 0)} siguen en taller`} icon={Wrench} tone="green" />
+          <Card label="OT recibidas" value={number.format(resumen?.recibidas || 0)} hint={`${number.format(resumen?.enTaller || 0)} siguen en taller · ${number.format(anterior?.recibidas || 0)} el mes anterior`} icon={CarFront} tone="blue" />
+          <Card label="Terminadas" value={number.format(resumen?.terminadas || 0)} hint={`OT cerradas en el mes · ${number.format(anterior?.terminadas || 0)} el mes anterior`} icon={Wrench} tone="green" />
           <Card
             label="Lead time promedio"
             value={dias1(resumen?.ltPromedio ?? null)}
@@ -318,6 +319,7 @@ function PlanchadoPinturaDashboard({ sidebarCollapsed }) {
           <Card label="Paños pintados" value={number.format(Math.round(resumen?.panos || 0))} hint={`${number.format(Math.round(resumen?.horas || 0))} h de planchado`} icon={PaintBucket} tone="violet" />
           <Card label="Venta sin IGV" value={money(resumen?.venta || 0)} hint="Repuestos + mano de obra" icon={Gauge} tone="amber" />
         </section>
+        <p className="-mt-2 text-xs text-slate-400">Recibidas y en taller van por fecha de recepción. Terminadas, lead time, paños, horas, venta y partes van por fecha de cierre: una OT abierta en un mes y cerrada en el siguiente suma en el mes en que se cerró.</p>
 
         {/* Despiece + capas */}
         <section className="grid gap-4 xl:grid-cols-[1fr_340px]">
