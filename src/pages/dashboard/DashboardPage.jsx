@@ -87,6 +87,9 @@ function MontoAnimado({ valor, className }) {
   return <span className={className}>{money(actual)}</span>;
 }
 
+// Paleta del modal: azul marino, azul (año actual), esmeralda (destacados) y gris (año anterior).
+const PALETA = { marino: '#0f172a', azul: '#2563eb', verde: '#10b981', gris: '#cbd5e1' };
+
 const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 // Facturacion sin IGV de la marca: año anterior vs. año actual.
@@ -115,21 +118,28 @@ function FacturacionMarca({ datos }) {
     grid: { left: 60, right: 10, top: 40, bottom: 24 },
     xAxis: { type: 'category', data: MESES_CORTOS, axisTick: { show: false }, axisLine: { lineStyle: { color: '#cbd5e1' } } },
     yAxis: { type: 'value', axisLabel: { formatter: (v) => `${Math.round(v / 1000)}k`, color: '#64748b' }, splitLine: { lineStyle: { color: '#eef2f6' } } },
-    series: [anterior, actual].map((a, s) => ({
-      name: String(a.anio),
-      type: 'bar',
-      barGap: '15%',
-      data: a.meses,
-      itemStyle: { color: s === 0 ? '#94a3b8' : '#0f172a', borderRadius: [3, 3, 0, 0] },
-      label: {
-        show: true,
-        position: 'top',
-        fontSize: 9,
-        color: s === 0 ? '#64748b' : '#0f172a',
-        formatter: ({ dataIndex, value }) => (value ? (a.unidadesMes?.[dataIndex] || '') : ''),
-      },
-      animationDelay: (i) => i * 40 + s * 120,
-    })),
+    series: [anterior, actual].map((a, s) => {
+      const mejorMes = s === 1 ? a.meses.indexOf(Math.max(...a.meses)) : -1;
+      return {
+        name: String(a.anio),
+        type: 'bar',
+        barGap: '15%',
+        // El mes con mas facturacion del año actual se resalta en verde.
+        data: a.meses.map((valor, i) => (i === mejorMes && valor
+          ? { value: valor, itemStyle: { color: PALETA.verde }, label: { color: PALETA.verde } }
+          : valor)),
+        itemStyle: { color: s === 0 ? PALETA.gris : PALETA.azul, borderRadius: [3, 3, 0, 0] },
+        label: {
+          show: true,
+          position: 'top',
+          fontSize: s === 0 ? 9 : 11,
+          fontWeight: s === 0 ? 'normal' : 'bold',
+          color: s === 0 ? '#64748b' : PALETA.azul,
+          formatter: ({ dataIndex, value }) => (value ? (a.unidadesMes?.[dataIndex] || '') : ''),
+        },
+        animationDelay: (i) => i * 40 + s * 120,
+      };
+    }),
   };
 
   const opcionSedes = {
@@ -140,15 +150,22 @@ function FacturacionMarca({ datos }) {
     grid: { left: 10, right: 30, top: 28, bottom: 4, containLabel: true },
     xAxis: { type: 'value', show: false },
     yAxis: { type: 'category', data: sedes, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#334155' } },
-    series: [anterior, actual].map((a, s) => ({
-      name: String(a.anio),
-      type: 'bar',
-      barGap: '20%',
-      barMaxWidth: 16,
-      data: sedes.map((sede) => a.sedes.find((x) => x.sede === sede)?.unidades || 0),
-      itemStyle: { color: s === 0 ? '#94a3b8' : '#0f172a', borderRadius: [0, 3, 3, 0] },
-      label: { show: true, position: 'right', fontSize: 11, color: '#0f172a', formatter: '{c} und.' },
-    })),
+    series: [anterior, actual].map((a, s) => {
+      const valores = sedes.map((sede) => a.sedes.find((x) => x.sede === sede)?.unidades || 0);
+      const lider = s === 1 ? valores.indexOf(Math.max(...valores)) : -1;
+      return {
+        name: String(a.anio),
+        type: 'bar',
+        barGap: '20%',
+        barMaxWidth: 16,
+        // La sede con mas unidades del año actual va en verde.
+        data: valores.map((v, i) => (i === lider
+          ? { value: v, itemStyle: { color: PALETA.verde }, label: { color: PALETA.verde } }
+          : v)),
+        itemStyle: { color: s === 0 ? PALETA.gris : PALETA.azul, borderRadius: [0, 3, 3, 0] },
+        label: { show: true, position: 'right', fontSize: 11, fontWeight: 'bold', color: s === 0 ? '#0f172a' : PALETA.azul, formatter: '{c} und.' },
+      };
+    }),
   };
 
   return (
@@ -163,15 +180,19 @@ function FacturacionMarca({ datos }) {
 
       <div className="grid gap-3 md:grid-cols-3">
         {[anterior, actual].map((a, i) => (
-          <div key={a.anio} className="m3d-in rounded-lg border border-slate-200 bg-white p-4" style={{ animationDelay: `${260 + i * 80}ms` }}>
+          <div
+            key={a.anio}
+            className={`m3d-in rounded-lg bg-white p-4 ${a.anio === actual.anio ? 'border-2 border-blue-600 shadow-[0_0_0_4px_rgba(37,99,235,.08)]' : 'border border-slate-200'}`}
+            style={{ animationDelay: `${260 + i * 80}ms` }}
+          >
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Año {a.anio}{a.anio === actual.anio ? ' (a la fecha)' : ''}</p>
             <MontoAnimado valor={a.venta} className="mt-1 block text-2xl font-black tabular-nums text-slate-950" />
             <p className="mt-1 text-xs text-slate-500">{number.format(a.unidades)} unidades · {number.format(a.ots)} OT</p>
           </div>
         ))}
-        <div className="m3d-in rounded-lg bg-gradient-to-br from-slate-900 to-slate-700 p-4 text-white" style={{ animationDelay: '420ms' }}>
+        <div className="m3d-in rounded-lg bg-gradient-to-br from-slate-950 to-slate-700 p-4 text-white shadow-[0_0_0_1px_rgba(52,211,153,.35),0_0_22px_rgba(16,185,129,.3)]" style={{ animationDelay: '420ms' }}>
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">Total {anterior.anio}–{actual.anio}</p>
-          <MontoAnimado valor={datos.total} className="mt-1 block text-2xl font-black tabular-nums" />
+          <MontoAnimado valor={datos.total} className="mt-1 block text-2xl font-black tabular-nums text-emerald-400" />
           {variacion !== null && (
             <p className={`mt-1 text-xs font-semibold ${variacion >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
               {variacion >= 0 ? '▲' : '▼'} {pct(Math.abs(variacion) * 100)} {actual.anio} vs. {anterior.anio}
@@ -229,7 +250,7 @@ function FacturacionMarca({ datos }) {
                     <span className="tabular-nums text-slate-900">{money(m.venta)}</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                    <div className="m3d-barra h-full rounded-full bg-slate-800" style={{ width: `${(m.venta / maxModelo) * 100}%`, animationDelay: `${400 + i * 70}ms` }} />
+                    <div className={`m3d-barra h-full rounded-full ${i === 0 ? 'bg-emerald-500' : 'bg-blue-600'}`} style={{ width: `${(m.venta / maxModelo) * 100}%`, animationDelay: `${400 + i * 70}ms` }} />
                   </div>
                 </li>
               ))}
@@ -334,12 +355,21 @@ function Modelo3DModal({ modelo, onClose }) {
                   ['OT del periodo', number.format(modelo.ots || 0)],
                   ['Venta OT', money(modelo.venta)],
                   ['Ticket promedio', money(modelo.ticket_promedio)],
-                ].map(([etiqueta, valor], i) => (
-                  <div key={etiqueta} className="m3d-in rounded-lg border border-slate-200 bg-white p-3" style={{ animationDelay: `${150 + i * 60}ms` }}>
-                    <p className="text-xs uppercase tracking-wider text-slate-500">{etiqueta}</p>
-                    <p className="mt-0.5 text-xl font-bold tabular-nums text-slate-950">{valor}</p>
-                  </div>
-                ))}
+                ].map(([etiqueta, valor], i) => {
+                  const destacado = i === 2;
+                  return (
+                    <div
+                      key={etiqueta}
+                      className={`m3d-in rounded-lg p-3 ${destacado
+                        ? 'bg-gradient-to-br from-slate-950 to-slate-800 shadow-[0_0_0_1px_rgba(52,211,153,.45),0_0_20px_rgba(16,185,129,.35)]'
+                        : 'border border-slate-200 bg-white'}`}
+                      style={{ animationDelay: `${150 + i * 60}ms` }}
+                    >
+                      <p className={`text-xs uppercase tracking-wider ${destacado ? 'text-slate-300' : 'text-slate-500'}`}>{etiqueta}</p>
+                      <p className={`mt-0.5 text-xl font-bold tabular-nums ${destacado ? 'text-emerald-400' : 'text-slate-950'}`}>{valor}</p>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
