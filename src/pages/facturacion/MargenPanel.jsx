@@ -21,6 +21,9 @@ function leerCostoHora() {
   }
 }
 
+// Paleta del panel (misma del modal de modelos): azul marino, azul, esmeralda y gris.
+const COLOR = { marino: '#0f172a', azul: '#2563eb', verde: '#10b981', verdeClaro: '#34d399', gris: '#cbd5e1' };
+
 const pct1 = (value) => (value === null || Number.isNaN(value) ? '—' : `${value.toFixed(1)}%`);
 const pctDelTotal = (parte, total) => (total ? `${((parte / total) * 100).toFixed(0)}%` : '—');
 
@@ -80,8 +83,8 @@ export default function MargenPanel({ month, local }) {
       margenPct: venta ? ((venta - costo) / venta) * 100 : null,
       margenRepPct: rep.venta ? ((rep.venta - rep.costo) / rep.venta) * 100 : null,
       margenMoPct: mo.venta ? ((mo.venta - costoMo) / mo.venta) * 100 : null,
-      rep: { venta: rep.venta, margen: rep.venta - rep.costo },
-      mo: { venta: mo.venta, margen: mo.venta - costoMo },
+      rep: { venta: rep.venta, costo: rep.costo, margen: rep.venta - rep.costo },
+      mo: { venta: mo.venta, costo: costoMo, costoSistema: mo.costo, margen: mo.venta - costoMo },
     };
   };
 
@@ -131,18 +134,18 @@ export default function MargenPanel({ month, local }) {
         ].join('<br/>');
       },
     },
-    legend: { top: 0 },
+    legend: { top: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: '#475569' } },
     grid: { left: 55, right: 45, top: 40, bottom: 25 },
-    xAxis: { type: 'category', data: evolucion.map((row) => etiquetaMes(row.mes)) },
+    xAxis: { type: 'category', data: evolucion.map((row) => etiquetaMes(row.mes)), axisTick: { show: false }, axisLine: { lineStyle: { color: COLOR.gris } } },
     yAxis: [
-      { type: 'value', axisLabel: { formatter: (v) => `${Math.round(v / 1000)}k` } },
-      { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%' }, splitLine: { show: false } },
+      { type: 'value', axisLabel: { formatter: (v) => `${Math.round(v / 1000)}k`, color: '#64748b' }, splitLine: { lineStyle: { color: '#eef2f6' } } },
+      { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%', color: '#64748b' }, splitLine: { show: false } },
     ],
     series: [
-      { name: 'Venta', type: 'bar', data: evolucion.map((row) => Math.round(row.venta)), itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] } },
+      { name: 'Venta', type: 'bar', data: evolucion.map((row) => Math.round(row.venta)), itemStyle: { color: COLOR.gris, borderRadius: [4, 4, 0, 0] } },
       // Margen apilado: repuestos + mano de obra = margen bruto del mes.
-      { name: 'Margen repuestos', type: 'bar', stack: 'margen', data: evolucion.map((row) => Math.round(row.rep.margen)), itemStyle: { color: '#6366f1' } },
-      { name: 'Margen mano de obra', type: 'bar', stack: 'margen', data: evolucion.map((row) => Math.round(row.mo.margen)), itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] } },
+      { name: 'Margen repuestos', type: 'bar', stack: 'margen', data: evolucion.map((row) => Math.round(row.rep.margen)), itemStyle: { color: COLOR.azul } },
+      { name: 'Margen mano de obra', type: 'bar', stack: 'margen', data: evolucion.map((row) => Math.round(row.mo.margen)), itemStyle: { color: COLOR.verde, borderRadius: [4, 4, 0, 0] } },
       {
         name: 'Margen %',
         type: 'line',
@@ -150,24 +153,27 @@ export default function MargenPanel({ month, local }) {
         symbol: 'circle',
         symbolSize: 7,
         data: evolucion.map((row) => (row.margenPct === null ? null : Number(row.margenPct.toFixed(1)))),
-        itemStyle: { color: '#b91c1c' },
-        label: { show: true, position: 'top', formatter: '{c}%', fontSize: 10, color: '#7f1d1d' },
+        itemStyle: { color: COLOR.marino },
+        lineStyle: { width: 2.5 },
+        label: { show: true, position: 'top', formatter: '{c}%', fontSize: 10, fontWeight: 'bold', color: COLOR.marino },
       },
     ],
   };
 
+
+  
   return (
     <div className="relative space-y-4">
       <LoadingOverlay show={loading} />
       {error && <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
 
       {/* Supuesto de costo de mano de obra */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
-        <p className="max-w-3xl text-sm text-slate-600">
-          <span className="font-semibold text-slate-900">Margen = Venta sin IGV − Costo</span> de las OT facturadas en el mes
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-slate-950 via-slate-900 to-slate-800 px-5 py-4 text-white shadow-lg">
+        <p className="max-w-3xl text-sm text-slate-300">
+          <span className="font-semibold text-emerald-400">Margen = Venta sin IGV − Costo</span> de las OT facturadas en el mes
           (por fecha de cierre). El costo de repuestos es el del kardex; el de mano de obra se estima con el costo por hora del técnico.
         </p>
-        <label className="flex items-center gap-2 text-sm text-slate-600">
+        <label className="flex items-center gap-2 text-sm text-slate-300">
           Costo hora técnico
           <span className="relative">
             <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">S/</span>
@@ -178,7 +184,7 @@ export default function MargenPanel({ month, local }) {
               value={costoHora}
               onChange={(event) => guardarCostoHora(event.target.value)}
               placeholder="Sin dato"
-              className="w-28 rounded-md border border-slate-300 py-1.5 pl-7 pr-2 text-right text-sm font-semibold text-slate-900 focus:border-red-500 focus:outline-none"
+              className="w-28 rounded-md border border-white/20 bg-white/10 py-1.5 pl-7 pr-2 text-right text-sm font-semibold text-white placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
             />
           </span>
         </label>
@@ -212,16 +218,18 @@ export default function MargenPanel({ month, local }) {
           value={money(actual.rep.margen)}
           hint={`${pctDelTotal(actual.rep.margen, actual.margen)} del margen bruto · ${pct1(actual.margenRepPct)} de ${money(actual.rep.venta)} vendidos`}
           icon={PackageSearch}
-          tone="violet"
+          tone="blue"
         />
         <Card
           label="Margen mano de obra"
           value={money(actual.mo.margen)}
           hint={`${pctDelTotal(actual.mo.margen, actual.margen)} del margen bruto · ${pct1(actual.margenMoPct)} de ${money(actual.mo.venta)} vendidos${horaTecnico ? ' (estimado)' : ' (sin costo técnico)'}`}
           icon={Wrench}
-          tone="blue"
+          tone="green"
         />
       </section>
+
+      {totales && <DetalleCalculo actual={actual} horaTecnico={horaTecnico} />}
 
       {/* Tendencia + por servicio */}
       <section className="grid gap-4 xl:grid-cols-5">
@@ -477,8 +485,8 @@ function armarComentarios({ month, actual, anterior, totales, porServicio, porSe
 // obra es estimado. Largo de la barra = margen %.
 function BarraMargen({ row, estimado }) {
   const lineas = [
-    { etiqueta: 'Repuestos', ...row.rep, margenPct: row.margenRepPct },
-    { etiqueta: estimado ? 'Mano de obra (est.)' : 'Mano de obra', ...row.mo, margenPct: row.margenMoPct },
+    { etiqueta: 'Repuestos', ...row.rep, margenPct: row.margenRepPct, color: 'bg-blue-600' },
+    { etiqueta: estimado ? 'Mano de obra (est.)' : 'Mano de obra', ...row.mo, margenPct: row.margenMoPct, color: 'bg-emerald-500' },
   ].filter((linea) => linea.venta > 0);
   return (
     <div>
@@ -494,7 +502,7 @@ function BarraMargen({ row, estimado }) {
             <span className="w-32 shrink-0 text-slate-500">{linea.etiqueta}</span>
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
               <div
-                className={`h-full rounded-full ${linea.margenPct >= 50 ? 'bg-emerald-500' : linea.margenPct >= 30 ? 'bg-amber-500' : 'bg-rose-500'}`}
+                className={`h-full rounded-full ${linea.color}`}
                 style={{ width: `${Math.max(4, Math.min(100, linea.margenPct ?? 0))}%` }}
               />
             </div>
@@ -505,6 +513,136 @@ function BarraMargen({ row, estimado }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// Desglose visible de como se arman los indicadores: venta, costo y margen de
+// repuestos y mano de obra, y el paso a paso del costo estimado de mano de obra.
+function DetalleCalculo({ actual, horaTecnico }) {
+  const horasVendidas = actual.mo.venta / TARIFA_MO_HORA;
+  const costoEstimado = horasVendidas * horaTecnico;
+  const usaSistema = horaTecnico && actual.mo.costoSistema > costoEstimado;
+  const filas = [
+    {
+      nombre: 'Repuestos',
+      detalle: 'Líneas con origen REPUESTO · costo del kardex (dato real)',
+      venta: actual.rep.venta,
+      costo: actual.rep.costo,
+      margen: actual.rep.margen,
+      pct: actual.margenRepPct,
+    },
+    {
+      nombre: 'Mano de obra',
+      detalle: horaTecnico ? 'Resto de líneas · costo estimado con el costo hora técnico' : 'Resto de líneas · costo cargado en el sistema (casi vacío)',
+      venta: actual.mo.venta,
+      costo: actual.mo.costo,
+      margen: actual.mo.margen,
+      pct: actual.margenMoPct,
+    },
+  ];
+  const celda = 'px-4 py-3 text-right text-lg font-semibold text-slate-900';
+
+  return (
+    <Panel title="Cómo se calcula el margen" right={<span className="text-xs text-slate-500">OT facturadas del mes</span>}>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="border-b border-slate-200 text-sm text-slate-500">
+              <th className="py-2 pr-4 font-semibold">Parte</th>
+              <th className="px-4 py-2 text-right font-semibold">Venta sin IGV</th>
+              <th className="px-4 py-2 text-right font-semibold">− Costo</th>
+              <th className="px-4 py-2 text-right font-semibold">= Margen</th>
+              <th className="px-4 py-2 text-right font-semibold">Margen %</th>
+              <th className="py-2 pl-4 text-right font-semibold">Peso en el margen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((fila) => (
+              <tr key={fila.nombre} className="border-b border-slate-100">
+                <td className="py-3 pr-4">
+                  <p className="text-lg font-semibold text-slate-900">{fila.nombre}</p>
+                  <p className="text-xs text-slate-500">{fila.detalle}</p>
+                </td>
+                <td className={celda}>{money(fila.venta)}</td>
+                <td className={`${celda} text-slate-500`}>{money(fila.costo)}</td>
+                <td className={`${celda} ${fila.nombre === 'Repuestos' ? 'text-blue-600' : 'text-emerald-600'}`}>{money(fila.margen)}</td>
+                <td className="px-4 py-3 text-right">
+                  <span className={`inline-block rounded-full px-3 py-1 text-base font-semibold ${toneMargen(fila.pct)}`}>{pct1(fila.pct)}</span>
+                </td>
+                <td className="py-3 pl-4 text-right text-lg text-slate-700">{pctDelTotal(fila.margen, actual.margen)}</td>
+              </tr>
+            ))}
+            <tr className="bg-gradient-to-r from-slate-950 to-slate-800 text-white">
+              <td className="rounded-l-lg py-3 pl-3 pr-4 text-lg font-bold">Total</td>
+              <td className="px-4 py-3 text-right text-lg font-bold">{money(actual.venta)}</td>
+              <td className="px-4 py-3 text-right text-lg font-bold text-slate-300">{money(actual.costo)}</td>
+              <td className="px-4 py-3 text-right text-lg font-bold text-emerald-400">{money(actual.margen)}</td>
+              <td className="px-4 py-3 text-right">
+                <span className="inline-block rounded-full bg-emerald-400/15 px-3 py-1 text-base font-bold text-emerald-300 ring-1 ring-emerald-400/40">{pct1(actual.margenPct)}</span>
+              </td>
+              <td className="rounded-r-lg py-3 pl-4 pr-3 text-right text-lg font-bold text-slate-200">100%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-5">
+        <p className="mb-2 text-sm font-semibold text-slate-700">Costo de mano de obra, paso a paso</p>
+        {horaTecnico ? (
+          <div className="grid gap-3 md:grid-cols-3">
+            <Paso
+              titulo="1. Horas vendidas"
+              formula={`Venta MO ÷ tarifa S/ ${TARIFA_MO_HORA}`}
+              calculo={`${money(actual.mo.venta)} ÷ ${TARIFA_MO_HORA}`}
+              resultado={`${number.format(Math.round(horasVendidas))} h`}
+            />
+            <Paso
+              titulo="2. Costo de esas horas"
+              formula="Horas × costo hora técnico"
+              calculo={`${number.format(Math.round(horasVendidas))} h × S/ ${horaTecnico}`}
+              resultado={money(costoEstimado)}
+            />
+            <Paso
+              titulo="3. Margen mano de obra"
+              formula="Venta MO − costo MO"
+              calculo={`${money(actual.mo.venta)} − ${money(actual.mo.costo)}`}
+              resultado={money(actual.mo.margen)}
+              destacado
+            />
+          </div>
+        ) : (
+          <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            Ingresa el costo hora técnico (arriba) para estimar el costo de mano de obra: horas vendidas = venta MO ÷ S/ {TARIFA_MO_HORA}, costo = horas × costo hora.
+          </p>
+        )}
+        {usaSistema && (
+          <p className="mt-2 text-xs text-slate-500">
+            El costo cargado en el sistema ({money(actual.mo.costoSistema)}) es mayor que el estimado, así que se usa ese.
+          </p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function Paso({ titulo, formula, calculo, resultado, destacado = false }) {
+  if (destacado) {
+    return (
+      <div className="rounded-lg bg-gradient-to-br from-slate-950 to-slate-800 px-4 py-3 text-white shadow-[0_0_0_1px_rgba(52,211,153,.35),0_0_18px_rgba(16,185,129,.25)]">
+        <p className="text-sm font-semibold text-slate-200">{titulo}</p>
+        <p className="text-xs text-slate-400">{formula}</p>
+        <p className="mt-1 text-sm text-slate-300">{calculo}</p>
+        <p className="mt-1 text-2xl font-bold text-emerald-400">{resultado}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+      <p className="text-sm font-semibold text-slate-700">{titulo}</p>
+      <p className="text-xs text-slate-500">{formula}</p>
+      <p className="mt-1 text-sm text-slate-600">{calculo}</p>
+      <p className="mt-1 text-2xl font-bold text-blue-600">{resultado}</p>
     </div>
   );
 }
