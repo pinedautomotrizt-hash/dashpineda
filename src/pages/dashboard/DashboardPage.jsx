@@ -42,33 +42,183 @@ function VehicleHero() {
   );
 }
 
-// Lista compacta de un modelo de la marca, usada en los costados del modal.
-function ModeloMiniCard({ fila, activo }) {
+// Lista compacta de un modelo de la marca, usada en el costado del modal.
+function ModeloMiniCard({ fila, activo, indice }) {
   return (
-    <div className={`rounded-md border p-2 text-xs ${activo ? 'border-blue-300 bg-blue-50' : 'border-slate-200 bg-slate-50'}`}>
-      <p className={`truncate font-semibold ${activo ? 'text-blue-800' : 'text-slate-700'}`} title={fila.modelo}>
+    <div
+      className={`m3d-in rounded-md border px-3 py-2 text-xs transition ${activo ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white hover:border-slate-400'}`}
+      style={{ animationDelay: `${120 + indice * 40}ms` }}
+    >
+      <p className={`truncate font-semibold tracking-wide ${activo ? 'text-white' : 'text-slate-800'}`} title={fila.modelo}>
         {fila.modelo}
       </p>
-      <div className="mt-1 flex items-center justify-between text-slate-500">
+      <div className={`mt-1 flex items-center justify-between ${activo ? 'text-slate-300' : 'text-slate-500'}`}>
         <span>{number.format(fila.ots || 0)} OT</span>
-        <span className="font-medium text-slate-700">{money(fila.ticket_promedio)}</span>
+        <span className={`font-medium ${activo ? 'text-white' : 'text-slate-700'}`}>{money(fila.ticket_promedio)}</span>
       </div>
     </div>
   );
 }
 
-// Modal con el visor 3D + los datos del modelo, y a los costados el resto de
-// modelos de la misma marca en lo que va del año (independiente del filtro
-// de mes/sede del dashboard).
+// Numero que sube de 0 al valor al aparecer (respeta "reducir movimiento").
+function useContador(valor, duracion = 1100) {
+  const [actual, setActual] = useState(0);
+  useEffect(() => {
+    const destino = Number(valor || 0);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setActual(destino);
+      return undefined;
+    }
+    let frame;
+    const inicio = performance.now();
+    const paso = (ahora) => {
+      const t = Math.min(1, (ahora - inicio) / duracion);
+      setActual(destino * (1 - (1 - t) ** 3));
+      if (t < 1) frame = requestAnimationFrame(paso);
+    };
+    frame = requestAnimationFrame(paso);
+    return () => cancelAnimationFrame(frame);
+  }, [valor, duracion]);
+  return actual;
+}
+
+function MontoAnimado({ valor, className }) {
+  const actual = useContador(valor);
+  return <span className={className}>{money(actual)}</span>;
+}
+
+const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+// Facturacion sin IGV de la marca: año anterior vs. año actual.
+function FacturacionMarca({ datos }) {
+  const [anterior, actual] = datos.anios;
+  const variacion = anterior.venta ? (actual.venta - anterior.venta) / anterior.venta : null;
+  const sedes = [...new Set([...anterior.sedes, ...actual.sedes].map((s) => s.sede))];
+  const modelos = actual.modelos.slice(0, 6);
+  const maxModelo = Math.max(1, ...modelos.map((m) => m.venta));
+
+  const opcion = {
+    animationDuration: 900,
+    animationEasing: 'cubicOut',
+    tooltip: { trigger: 'axis', valueFormatter: (v) => money(v) },
+    legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: '#475569' } },
+    grid: { left: 60, right: 10, top: 32, bottom: 24 },
+    xAxis: { type: 'category', data: MESES_CORTOS, axisTick: { show: false }, axisLine: { lineStyle: { color: '#cbd5e1' } } },
+    yAxis: { type: 'value', axisLabel: { formatter: (v) => `${Math.round(v / 1000)}k`, color: '#64748b' }, splitLine: { lineStyle: { color: '#eef2f6' } } },
+    series: [
+      { name: String(anterior.anio), type: 'bar', data: anterior.meses, barGap: '15%', itemStyle: { color: '#94a3b8', borderRadius: [3, 3, 0, 0] } },
+      { name: String(actual.anio), type: 'bar', data: actual.meses, itemStyle: { color: '#0f172a', borderRadius: [3, 3, 0, 0] }, animationDelay: (i) => i * 40 },
+    ],
+  };
+
+  return (
+    <section className="m3d-in mt-6 border-t border-slate-200 pt-5" style={{ animationDelay: '200ms' }}>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">Facturación sin IGV</p>
+          <h4 className="text-lg font-bold text-slate-950">Unidades {datos.marca} atendidas · {anterior.anio} y {actual.anio}</h4>
+        </div>
+        <p className="text-xs text-slate-500">OT facturadas, todas las sedes · por fecha de cierre · corte {datos.corte.split('-').reverse().join('/')}</p>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        {[anterior, actual].map((a, i) => (
+          <div key={a.anio} className="m3d-in rounded-lg border border-slate-200 bg-white p-4" style={{ animationDelay: `${260 + i * 80}ms` }}>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Año {a.anio}{a.anio === actual.anio ? ' (a la fecha)' : ''}</p>
+            <MontoAnimado valor={a.venta} className="mt-1 block text-2xl font-black tabular-nums text-slate-950" />
+            <p className="mt-1 text-xs text-slate-500">{number.format(a.unidades)} unidades · {number.format(a.ots)} OT</p>
+          </div>
+        ))}
+        <div className="m3d-in rounded-lg bg-gradient-to-br from-slate-900 to-slate-700 p-4 text-white" style={{ animationDelay: '420ms' }}>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">Total {anterior.anio}–{actual.anio}</p>
+          <MontoAnimado valor={datos.total} className="mt-1 block text-2xl font-black tabular-nums" />
+          {variacion !== null && (
+            <p className={`mt-1 text-xs font-semibold ${variacion >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+              {variacion >= 0 ? '▲' : '▼'} {pct(Math.abs(variacion) * 100)} {actual.anio} vs. {anterior.anio}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <div className="rounded-lg border border-slate-200 p-3">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Facturación mensual</p>
+          <ReactECharts option={opcion} style={{ height: 240 }} notMerge lazyUpdate />
+        </div>
+        <div className="space-y-4">
+          <div className="rounded-lg border border-slate-200 p-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Por sede</p>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-slate-500">
+                  <th className="pb-1 text-left font-medium">Sede</th>
+                  <th className="pb-1 text-right font-medium">{anterior.anio}</th>
+                  <th className="pb-1 text-right font-medium">{actual.anio}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sedes.map((sede) => (
+                  <tr key={sede} className="border-t border-slate-100">
+                    <td className="py-1.5 text-slate-700">{sede}</td>
+                    <td className="py-1.5 text-right tabular-nums text-slate-600">{money(anterior.sedes.find((s) => s.sede === sede)?.venta || 0)}</td>
+                    <td className="py-1.5 text-right font-semibold tabular-nums text-slate-950">{money(actual.sedes.find((s) => s.sede === sede)?.venta || 0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="rounded-lg border border-slate-200 p-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Modelos con más facturación {actual.anio}</p>
+            <ul className="space-y-2">
+              {modelos.map((m, i) => (
+                <li key={m.modelo} className="text-xs">
+                  <div className="mb-0.5 flex justify-between">
+                    <span className="font-medium text-slate-700">{m.modelo} <span className="text-slate-400">· {number.format(m.unidades)} und.</span></span>
+                    <span className="tabular-nums text-slate-900">{money(m.venta)}</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                    <div className="m3d-barra h-full rounded-full bg-slate-800" style={{ width: `${(m.venta / maxModelo) * 100}%`, animationDelay: `${400 + i * 70}ms` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const ESTILOS_MODAL = `
+@keyframes m3dFondo { from { opacity: 0 } to { opacity: 1 } }
+@keyframes m3dPanel { from { opacity: 0; transform: translateY(24px) scale(.97) } to { opacity: 1; transform: none } }
+@keyframes m3dIn { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+@keyframes m3dBarra { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+.m3d-fondo { animation: m3dFondo .25s ease-out both }
+.m3d-panel { animation: m3dPanel .4s cubic-bezier(.2,.8,.2,1) both }
+.m3d-in { animation: m3dIn .45s cubic-bezier(.2,.8,.2,1) both }
+.m3d-barra { transform-origin: left; animation: m3dBarra .7s cubic-bezier(.2,.8,.2,1) both }
+@media (prefers-reduced-motion: reduce) { .m3d-fondo, .m3d-panel, .m3d-in, .m3d-barra { animation: none } }
+`;
+
+// Modal con el visor 3D + los datos del modelo, al costado el resto de
+// modelos de la marca en lo que va del año, y abajo la facturacion sin IGV de
+// la marca (año anterior y actual). Independiente del filtro de mes/sede.
 function Modelo3DModal({ modelo, onClose }) {
   const [datosMarca, setDatosMarca] = useState(null);
+  const [facturacion, setFacturacion] = useState(null);
 
   useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = overflow;
+    };
   }, [onClose]);
 
   useEffect(() => {
@@ -76,68 +226,77 @@ function Modelo3DModal({ modelo, onClose }) {
     api.get('/dashboard/modelos-marca', { params: { marca: modelo.marca } })
       .then(({ data }) => { if (!cancelado) setDatosMarca(data); })
       .catch(() => { if (!cancelado) setDatosMarca(null); });
+    api.get('/dashboard/facturacion-marca', { params: { marca: modelo.marca } })
+      .then(({ data }) => { if (!cancelado) setFacturacion(data); })
+      .catch(() => { if (!cancelado) setFacturacion(null); });
     return () => { cancelado = true; };
   }, [modelo.marca]);
 
   const modelos = datosMarca?.modelos || [];
-  const mitad = Math.ceil(modelos.length / 2);
-  const columnaIzquierda = modelos.slice(0, mitad);
-  const columnaDerecha = modelos.slice(mitad);
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4"
-      onClick={onClose}
-    >
+    <div className="m3d-fondo fixed inset-0 z-50 grid place-items-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6" onClick={onClose}>
+      <style>{ESTILOS_MODAL}</style>
       <div
-        className="w-full max-w-5xl rounded-xl bg-white p-6 shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${modelo.marca} ${modelo.modelo}`}
+        className="m3d-panel flex max-h-[94vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{modelo.marca}</p>
-            <h3 className="text-2xl font-bold text-slate-950">{modelo.modelo}</h3>
+        <header className="flex items-center justify-between gap-3 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-800 px-6 py-4 text-white">
+          <div className="flex items-center gap-4">
+            <span className="grid h-11 w-11 place-items-center rounded-lg bg-white/10 ring-1 ring-white/20"><Car size={22} /></span>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-slate-300">{modelo.marca}</p>
+              <h3 className="text-2xl font-black tracking-tight">{modelo.modelo}</h3>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-md p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
             aria-label="Cerrar"
           >
-            <X size={20} />
+            <X size={22} />
           </button>
-        </div>
+        </header>
 
-        <div className="grid gap-4 lg:grid-cols-[160px_1fr_160px]">
-          <div className="hidden space-y-2 lg:block">
-            {columnaIzquierda.map((fila) => (
-              <ModeloMiniCard key={fila.modelo} fila={fila} activo={fila.modelo === modelo.modelo} />
-            ))}
-          </div>
+        <div className="overflow-y-auto px-6 pb-6 pt-5">
+          <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
+            <aside className="hidden lg:block">
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">Modelos {datosMarca?.anio || ''}</p>
+              <div className="max-h-[470px] space-y-2 overflow-y-auto pr-1">
+                {modelos.map((fila, i) => (
+                  <ModeloMiniCard key={fila.modelo} fila={fila} indice={i} activo={fila.modelo === modelo.modelo} />
+                ))}
+              </div>
+            </aside>
 
-          <div>
-            <Vehicle3DViewer modelUrl={modelo.modelUrl} heightClass="h-96" loadingLabel="Cargando modelo 3D..." />
-            <div className="mt-4 grid grid-cols-3 gap-3 text-center">
-              <div className="rounded-md bg-slate-50 p-3">
-                <p className="text-sm text-slate-500">OT</p>
-                <p className="text-xl font-bold text-slate-950">{number.format(modelo.ots || 0)}</p>
+            <div className="m3d-in" style={{ animationDelay: '80ms' }}>
+              <div className="overflow-hidden rounded-xl bg-gradient-to-b from-slate-50 to-slate-100 ring-1 ring-slate-200">
+                <Vehicle3DViewer modelUrl={modelo.modelUrl} heightClass="h-[380px]" loadingLabel="Cargando modelo 3D..." />
               </div>
-              <div className="rounded-md bg-slate-50 p-3">
-                <p className="text-sm text-slate-500">Venta OT</p>
-                <p className="text-xl font-bold text-slate-950">{money(modelo.venta)}</p>
-              </div>
-              <div className="rounded-md bg-slate-50 p-3">
-                <p className="text-sm text-slate-500">Ticket promedio</p>
-                <p className="text-xl font-bold text-slate-950">{money(modelo.ticket_promedio)}</p>
+              <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+                {[
+                  ['OT del periodo', number.format(modelo.ots || 0)],
+                  ['Venta OT', money(modelo.venta)],
+                  ['Ticket promedio', money(modelo.ticket_promedio)],
+                ].map(([etiqueta, valor], i) => (
+                  <div key={etiqueta} className="m3d-in rounded-lg border border-slate-200 bg-white p-3" style={{ animationDelay: `${150 + i * 60}ms` }}>
+                    <p className="text-xs uppercase tracking-wider text-slate-500">{etiqueta}</p>
+                    <p className="mt-0.5 text-xl font-bold tabular-nums text-slate-950">{valor}</p>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
 
-          <div className="hidden space-y-2 lg:block">
-            {columnaDerecha.map((fila) => (
-              <ModeloMiniCard key={fila.modelo} fila={fila} activo={fila.modelo === modelo.modelo} />
-            ))}
-          </div>
+          {facturacion ? (
+            <FacturacionMarca datos={facturacion} />
+          ) : (
+            <div className="mt-6 grid h-40 place-items-center border-t border-slate-200 text-sm text-slate-400">Cargando facturación de la marca…</div>
+          )}
         </div>
       </div>
     </div>
