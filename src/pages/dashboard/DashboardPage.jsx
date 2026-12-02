@@ -100,15 +100,55 @@ function FacturacionMarca({ datos }) {
   const opcion = {
     animationDuration: 900,
     animationEasing: 'cubicOut',
-    tooltip: { trigger: 'axis', valueFormatter: (v) => money(v) },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (puntos) => {
+        const filas = puntos.map((p) => {
+          const anio = p.seriesIndex === 0 ? anterior : actual;
+          const und = anio.unidadesMes?.[p.dataIndex] || 0;
+          return `${p.marker}${p.seriesName}: <b>${money(p.value)}</b> · ${number.format(und)} unidades`;
+        });
+        return [`<b>${puntos[0]?.axisValue || ''}</b>`, ...filas].join('<br/>');
+      },
+    },
     legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: '#475569' } },
-    grid: { left: 60, right: 10, top: 32, bottom: 24 },
+    grid: { left: 60, right: 10, top: 40, bottom: 24 },
     xAxis: { type: 'category', data: MESES_CORTOS, axisTick: { show: false }, axisLine: { lineStyle: { color: '#cbd5e1' } } },
     yAxis: { type: 'value', axisLabel: { formatter: (v) => `${Math.round(v / 1000)}k`, color: '#64748b' }, splitLine: { lineStyle: { color: '#eef2f6' } } },
-    series: [
-      { name: String(anterior.anio), type: 'bar', data: anterior.meses, barGap: '15%', itemStyle: { color: '#94a3b8', borderRadius: [3, 3, 0, 0] } },
-      { name: String(actual.anio), type: 'bar', data: actual.meses, itemStyle: { color: '#0f172a', borderRadius: [3, 3, 0, 0] }, animationDelay: (i) => i * 40 },
-    ],
+    series: [anterior, actual].map((a, s) => ({
+      name: String(a.anio),
+      type: 'bar',
+      barGap: '15%',
+      data: a.meses,
+      itemStyle: { color: s === 0 ? '#94a3b8' : '#0f172a', borderRadius: [3, 3, 0, 0] },
+      label: {
+        show: true,
+        position: 'top',
+        fontSize: 9,
+        color: s === 0 ? '#64748b' : '#0f172a',
+        formatter: ({ dataIndex, value }) => (value ? (a.unidadesMes?.[dataIndex] || '') : ''),
+      },
+      animationDelay: (i) => i * 40 + s * 120,
+    })),
+  };
+
+  const opcionSedes = {
+    animationDuration: 900,
+    animationEasing: 'cubicOut',
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: '#475569' } },
+    grid: { left: 10, right: 30, top: 28, bottom: 4, containLabel: true },
+    xAxis: { type: 'value', show: false },
+    yAxis: { type: 'category', data: sedes, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#334155' } },
+    series: [anterior, actual].map((a, s) => ({
+      name: String(a.anio),
+      type: 'bar',
+      barGap: '20%',
+      barMaxWidth: 16,
+      data: sedes.map((sede) => a.sedes.find((x) => x.sede === sede)?.unidades || 0),
+      itemStyle: { color: s === 0 ? '#94a3b8' : '#0f172a', borderRadius: [0, 3, 3, 0] },
+      label: { show: true, position: 'right', fontSize: 11, color: '#0f172a', formatter: '{c} und.' },
+    })),
   };
 
   return (
@@ -142,8 +182,8 @@ function FacturacionMarca({ datos }) {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-lg border border-slate-200 p-3">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Facturación mensual</p>
-          <ReactECharts option={opcion} style={{ height: 240 }} notMerge lazyUpdate />
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Facturación mensual <span className="font-normal normal-case tracking-normal text-slate-400">· número sobre la barra = unidades atendidas</span></p>
+          <ReactECharts option={opcion} style={{ height: 260 }} notMerge lazyUpdate />
         </div>
         <div className="space-y-4">
           <div className="rounded-lg border border-slate-200 p-3">
@@ -157,15 +197,27 @@ function FacturacionMarca({ datos }) {
                 </tr>
               </thead>
               <tbody>
-                {sedes.map((sede) => (
-                  <tr key={sede} className="border-t border-slate-100">
-                    <td className="py-1.5 text-slate-700">{sede}</td>
-                    <td className="py-1.5 text-right tabular-nums text-slate-600">{money(anterior.sedes.find((s) => s.sede === sede)?.venta || 0)}</td>
-                    <td className="py-1.5 text-right font-semibold tabular-nums text-slate-950">{money(actual.sedes.find((s) => s.sede === sede)?.venta || 0)}</td>
-                  </tr>
-                ))}
+                {sedes.map((sede) => {
+                  const ant = anterior.sedes.find((s) => s.sede === sede);
+                  const act = actual.sedes.find((s) => s.sede === sede);
+                  return (
+                    <tr key={sede} className="border-t border-slate-100">
+                      <td className="py-1.5 text-slate-700">{sede}</td>
+                      <td className="py-1.5 text-right tabular-nums text-slate-600">
+                        {money(ant?.venta || 0)}
+                        <span className="block text-[11px] text-slate-400">{number.format(ant?.unidades || 0)} und.</span>
+                      </td>
+                      <td className="py-1.5 text-right font-semibold tabular-nums text-slate-950">
+                        {money(act?.venta || 0)}
+                        <span className="block text-[11px] font-normal text-slate-500">{number.format(act?.unidades || 0)} und.</span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+            <p className="mb-0 mt-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Unidades atendidas</p>
+            <ReactECharts option={opcionSedes} style={{ height: 40 + sedes.length * 44 }} notMerge lazyUpdate />
           </div>
           <div className="rounded-lg border border-slate-200 p-3">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Modelos con más facturación {actual.anio}</p>
