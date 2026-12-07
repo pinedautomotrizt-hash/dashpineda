@@ -4,6 +4,7 @@ import { Building2, ChevronRight, ShieldAlert } from 'lucide-react';
 import { number } from '../../utils/formatters';
 import { empresaDetallePath } from '../../config/appConfig';
 import { friendlyGrupo, grupoBadgeClass, grupoColor } from './empresasLabels';
+import SatisfaccionResumen from './SatisfaccionResumen';
 
 export default function EmpresaCard({ row }) {
   const tieneReprocesos = Number(row.reprocesos) > 0;
@@ -56,6 +57,7 @@ export default function EmpresaCard({ row }) {
             </p>
           </div>
         </div>
+        <SatisfaccionResumen satisfaccion={row.satisfaccion} />
       </div>
     </Link>
   );

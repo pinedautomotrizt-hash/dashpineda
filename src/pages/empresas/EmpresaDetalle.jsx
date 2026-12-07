@@ -5,10 +5,15 @@ import { ArrowLeft, Building2, Car, Clock, Droplets, Gauge, Hammer, PaintBucket,
 import DashboardFilterBar from '../../components/dashboard/DashboardFilterBar';
 import { Card, Panel, LoadingOverlay } from '../../components/dashboard/DashboardPrimitives';
 import Vehicle3DViewer from '../../components/Vehicle3DViewer';
+import { auto3dDeReferencia } from '../../config/vehicleModels3d';
 import { number, shortDate } from '../../utils/formatters';
 import { APP_PATHS } from '../../config/appConfig';
 import { MONTH_NAMES } from '../../config/appConfig';
 import { friendlyGrupo, friendlyEstado, friendlyTipoOt, estadoBadgeClass, RANGO_DIAS_LABELS } from './empresasLabels';
+import SatisfaccionPanel from '../kpi-general/componentes/SatisfaccionPanel';
+import useSatisfaccionEmpresa from '../../hooks/useSatisfaccionEmpresa';
+import EmpresaMttfPanel from './EmpresaMttfPanel';
+import FlotaVehiculosPanel from './FlotaVehiculosPanel';
 
 // Icono + tono de card por tipo de OT, por palabra clave (no por igualdad
 // exacta, para no tener que mantener un mapa 1 a 1 con cada texto nuevo que
@@ -86,6 +91,26 @@ function DetalleModal({ titulo, subtitulo, onClose, children, ancho = 'max-w-2xl
       </div>
     </div>
   );
+}
+
+const DIAS_LUNES_A_SABADO = ['L', 'M', 'X', 'J', 'V', 'S'];
+
+// Celdas [semana, dia de la semana (0 = lunes), vehiculos, dia del mes] del mes,
+// sin domingos. Los dias sin dato quedan sin celda, igual que en el calendario.
+function celdasLunesASabado(month, porDia) {
+  const [anio, mes] = month.split('-').map(Number);
+  const diasDelMes = new Date(anio, mes, 0).getDate();
+  const desfase = (new Date(anio, mes - 1, 1).getDay() + 6) % 7;
+  const placasPorDia = new Map(porDia.map((row) => [Number(row.dia), row.placas]));
+  const celdas = [];
+  for (let dia = 1; dia <= diasDelMes; dia += 1) {
+    const posicion = dia - 1 + desfase;
+    const diaSemana = posicion % 7;
+    if (diaSemana !== 6 && placasPorDia.has(dia)) {
+      celdas.push([Math.floor(posicion / 7), diaSemana, placasPorDia.get(dia), dia]);
+    }
+  }
+  return { celdas, semanas: Math.ceil((diasDelMes + desfase) / 7) };
 }
 
 function OtTiempoTable({ filas }) {
@@ -219,6 +244,7 @@ function ReprocesosMesTable({ filas }) {
 }
 
 export default function EmpresaDetalle({ nombreEmpresa, data, filters, error }) {
+  const satisfaccion = useSatisfaccionEmpresa(nombreEmpresa, filters.month, filters.local);
   const resumen = data?.resumen || { unidades_ot: 0, unidades_vehiculos: 0, reprocesos: 0, grupo_cliente: null };
   const evolucionMensual = data?.evolucionMensual || [];
   const evolucionMensualPlacas = data?.evolucionMensualPlacas || [];
@@ -420,12 +446,14 @@ export default function EmpresaDetalle({ nombreEmpresa, data, filters, error }) 
   // pagina): de un vistazo se ven los dias fuertes/flojos del mes, formato
   // mas cómodo para una presentación ejecutiva.
   const totalPorDia = porDia.reduce((sum, row) => sum + row.placas, 0);
+  // Los domingos no se atiende: la grilla va de lunes a sabado (no se usa el
+  // calendario de ECharts porque no permite ocultar un dia de la semana).
+  const celdasPorDia = celdasLunesASabado(filters.month, porDia);
   const porDiaOption = {
     tooltip: {
       formatter: (params) => {
-        const [fecha, valor] = params.value;
-        const [, , dia] = fecha.split('-');
-        return `<strong>${dia}/${filters.month.slice(5)}</strong><br/>${number.format(valor)} vehículo${valor === 1 ? '' : 's'}`;
+        const [, , valor, dia] = params.value;
+        return `<strong>${String(dia).padStart(2, '0')}/${filters.month.slice(5)}</strong><br/>${number.format(valor)} vehículo${valor === 1 ? '' : 's'}`;
       },
     },
     // Texto del total del mes, al lado de la leyenda de colores.
@@ -458,26 +486,29 @@ export default function EmpresaDetalle({ nombreEmpresa, data, filters, error }) 
         { gt: 0, label: 'Con unidades', color: '#22c55e' },
       ],
       textStyle: { color: '#64748b', fontSize: 11 },
+      dimension: 2,
     },
-    calendar: {
-      top: 55,
-      left: 30,
-      right: 20,
-      cellSize: ['auto', 26],
-      range: filters.month,
-      dayLabel: { nameMap: ['D', 'L', 'M', 'X', 'J', 'V', 'S'], color: '#94a3b8', fontSize: 11 },
-      monthLabel: { show: false },
-      yearLabel: { show: false },
-      itemStyle: { borderWidth: 3, borderColor: '#fff' },
-      splitLine: { show: false },
+    grid: { top: 55, left: 30, right: 20, bottom: 4 },
+    xAxis: {
+      type: 'category',
+      data: Array.from({ length: celdasPorDia.semanas }, (_, i) => i),
+      show: false,
+    },
+    yAxis: {
+      type: 'category',
+      data: DIAS_LUNES_A_SABADO,
+      inverse: true,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#94a3b8', fontSize: 11 },
     },
     series: [{
       type: 'heatmap',
-      coordinateSystem: 'calendar',
-      data: porDia.map((row) => [`${filters.month}-${String(row.dia).padStart(2, '0')}`, row.placas]),
+      data: celdasPorDia.celdas,
+      itemStyle: { borderWidth: 3, borderColor: '#fff' },
       label: {
         show: true,
-        formatter: (params) => params.value[0].split('-')[2],
+        formatter: (params) => String(params.value[3]).padStart(2, '0'),
         color: '#0f172a',
         // Halo blanco alrededor del texto en vez de calcular claro/oscuro
         // segun el color de fondo: se lee igual de bien en verde, rojo,
@@ -563,10 +594,11 @@ export default function EmpresaDetalle({ nombreEmpresa, data, filters, error }) 
   };
 
   // porVehiculo ya viene ordenado desc por vehiculos desde el backend, asi que
-  // el primero es "el modelo que mas viene" de esta empresa. El visor 3D es
-  // decorativo (no hay .glb para cada marca/modelo real), mismo criterio que
-  // ya usa VehicleHero en el dashboard Operativo: siempre el mismo auto.
+  // el primero es "el modelo que mas viene" de esta empresa. El visor muestra
+  // ese modelo si lo tenemos en 3D; si no, uno de su marca; si tampoco, la
+  // camioneta generica.
   const modeloTop = porVehiculo[0] || null;
+  const auto3dTop = auto3dDeReferencia(modeloTop?.marca, modeloTop?.modelo);
   const serviciosModeloTop = data?.serviciosModeloTop || [];
   const serviciosModeloTopAgrupado = useMemo(() => {
     const TOP = 6;
@@ -595,26 +627,6 @@ export default function EmpresaDetalle({ nombreEmpresa, data, filters, error }) 
   // Treemap en vez de barras: ya hay varios graficos de barras en esta pagina,
   // y un treemap muestra bien muchas categorias de valores chicos (1-3
   // vehiculos) sin que se vea una lista larga de barras casi iguales.
-  const vehiculoOption = {
-    tooltip: {
-      formatter: ({ name, value }) => `<strong>${name}</strong><br/>Vehículos: ${number.format(value)}`,
-    },
-    series: [{
-      type: 'treemap',
-      roam: false,
-      nodeClick: false,
-      breadcrumb: { show: false },
-      itemStyle: { borderColor: '#fff', borderWidth: 2, gapWidth: 2 },
-      label: { show: true, formatter: '{b}\n{c}', color: '#fff', fontWeight: 600 },
-      colorMappingBy: 'index',
-      color: ['#0891b2', '#155eef', '#7c3aed', '#0f9f6e', '#f59e0b', '#e11d48', '#64748b', '#0284c7'],
-      data: porVehiculo.map((row) => ({
-        name: `${row.marca} ${row.modelo}`,
-        value: Number(row.vehiculos || 0),
-      })),
-    }],
-  };
-
   const manoObraOption = {
     tooltip: {
       trigger: 'axis',
@@ -761,6 +773,13 @@ export default function EmpresaDetalle({ nombreEmpresa, data, filters, error }) 
             </button>
           )}
         </section>
+
+        {/* 1b. Satisfaccion de sus clientes (encuestas CSI / NPS) */}
+        <SatisfaccionPanel
+          titulo="Satisfacción · CSI y NPS de la empresa"
+          data={satisfaccion.data}
+          error={satisfaccion.error}
+        />
 
         {/* 2. Evolución mensual */}
         <Panel
@@ -960,21 +979,7 @@ export default function EmpresaDetalle({ nombreEmpresa, data, filters, error }) 
 
         {/* 6. Vehículos de la flota + modelo que más viene */}
         <div className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]">
-          <Panel
-            title="Vehículos de la flota"
-            right={<span className="flex items-center gap-1 text-xs text-slate-500"><Wrench size={13} /> Marca y modelo más atendidos</span>}
-          >
-            {porVehiculo.length ? (
-              <ReactECharts
-                option={vehiculoOption}
-                style={{ height: 360 }}
-                notMerge
-                lazyUpdate
-              />
-            ) : (
-              <div className="grid h-52 place-items-center text-sm text-slate-500">Sin datos.</div>
-            )}
-          </Panel>
+          <FlotaVehiculosPanel porVehiculo={porVehiculo} />
 
           <Panel
             title="Modelo que más viene"
@@ -983,10 +988,16 @@ export default function EmpresaDetalle({ nombreEmpresa, data, filters, error }) 
             {modeloTop ? (
               <>
                 <Vehicle3DViewer
-                  modelUrl="/assets/chevrolet_camioneta_2003.glb"
+                  modelUrl={auto3dTop.url}
                   heightClass="h-56"
                   loadingLabel="Cargando modelo 3D..."
                 />
+                <p className="mt-1.5 text-right text-[11px] text-slate-400">
+                  {auto3dTop.coincidencia === 'modelo' && `Modelo 3D: ${auto3dTop.nombre}`}
+                  {auto3dTop.coincidencia === 'marca' && `Modelo 3D de referencia de la marca: ${auto3dTop.nombre}`}
+                  {auto3dTop.coincidencia === 'generico' && 'Modelo 3D genérico (marca sin modelo 3D)'}
+                  {auto3dTop.autor && ` · ${auto3dTop.autor} (CC-BY)`}
+                </p>
                 <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
                   <div className="rounded-md bg-slate-50 p-3">
                     <p className="text-slate-500">Vehículos</p>
@@ -1069,6 +1080,13 @@ export default function EmpresaDetalle({ nombreEmpresa, data, filters, error }) 
             </div>
           </Panel>
         )}
+
+        {/* MTTF de repuestos con sus vehiculos, en el modelo que mas viene */}
+        <EmpresaMttfPanel
+          nombreEmpresa={nombreEmpresa}
+          local={filters.local}
+          vehiculoInicial={auto3dTop.despieceId}
+        />
       </div>
 
       {modalTiempo === 'rapida' && (

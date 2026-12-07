@@ -7,6 +7,7 @@ import AsesoresPage from '../pages/asesores/AsesoresPage';
 import EmpresasPage from '../pages/empresas/EmpresasPage';
 import EmpresaDetallePage from '../pages/empresas/EmpresaDetallePage';
 import KpiPage from '../pages/kpi/KpiPage';
+import KpiGeneralPage from '../pages/kpi-general/KpiGeneralPage';
 import PlanchadoPinturaPage from '../pages/planchado-pintura/PlanchadoPinturaPage';
 import SeguimientoPage from '../pages/seguimiento/SeguimientoPage';
 import AgendaPage from '../pages/agenda/AgendaPage';
@@ -33,6 +34,7 @@ export default function AppRouter() {
             <Route path={APP_PATHS.asesores} element={<ProtectedRoute><AsesoresPage /></ProtectedRoute>} />
             <Route path={APP_PATHS.empresas} element={<ProtectedRoute><EmpresasPage /></ProtectedRoute>} />
             <Route path={APP_PATHS.empresaDetalle} element={<ProtectedRoute><EmpresaDetallePage /></ProtectedRoute>} />
+            <Route path={APP_PATHS.kpiGeneral} element={<ProtectedRoute><KpiGeneralPage /></ProtectedRoute>} />
             <Route path={APP_PATHS.kpi} element={<ProtectedRoute><KpiPage /></ProtectedRoute>} />
             <Route path={APP_PATHS.planchadoPintura} element={<ProtectedRoute><PlanchadoPinturaPage /></ProtectedRoute>} />
             <Route

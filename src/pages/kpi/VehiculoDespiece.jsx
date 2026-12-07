@@ -68,12 +68,14 @@ const CAPA_DE_PIEZA = Object.freeze({
 const SEPARACION = 0.55;
 
 export default function VehiculoDespiece({
-  resumen, muestraMinima, seleccionado, onSeleccionar, local,
+  resumen, muestraMinima, seleccionado, onSeleccionar, local, vehiculoInicial = null,
 }) {
-  // Si se elige otro vehiculo, vale hasta cambiar de sede.
+  // Si se elige otro vehiculo, vale hasta cambiar de sede. vehiculoInicial
+  // (id del catalogo) reemplaza al de la sede, p. ej. el modelo de una empresa.
   const [vehiculoElegido, setVehiculoElegido] = useState(null);
-  useEffect(() => { setVehiculoElegido(null); }, [local]);
-  const vehiculo = vehiculoElegido ? vehiculoPorId(vehiculoElegido) : vehiculoPorDefecto('kpi', local);
+  useEffect(() => { setVehiculoElegido(null); }, [local, vehiculoInicial]);
+  const vehiculoBase = vehiculoInicial ? vehiculoPorId(vehiculoInicial) : vehiculoPorDefecto('kpi', local);
+  const vehiculo = vehiculoElegido ? vehiculoPorId(vehiculoElegido) : vehiculoBase;
   const { url, rotacionY } = vehiculo;
   const contenedorRef = useRef(null);
   const marcadoresRef = useRef([]);

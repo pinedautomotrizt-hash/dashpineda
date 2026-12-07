@@ -11,23 +11,21 @@ const hoy = new Date();
 const anioActual = hoy.getFullYear();
 const mesActual = hoy.getMonth() + 1;
 const DASH = '\u2014';
-// Cuantos meses cerrados entran al promedio que proyecta el mes en curso.
-// Es una ventana movil: en octubre promedia julio-agosto-setiembre, en
-// noviembre agosto-setiembre-octubre, y asi. Tres meses reaccionan rapido a un
-// cambio de tendencia sin que un mes atipico se lleve la proyeccion entera.
+
 const MESES_VENTANA_PROMEDIO = 3;
-//Incremento del sector automotriz (Actual) Gerson 
+
 const INCREMENTO_TALLER_AUTOMOTRIZ = 0.05;
 const MES_INICIO_INCREMENTO_PROYECCION = 10;
 
+const INCREMENTO_TALLER_AUTOMOTRIZ_NUEVO = 3.
 
+//3.7
 
-
-// La meta de un año puede ser un número fijo (misma meta los 12 meses) o un
-// arreglo de 12 valores cuando cambia dentro del año (ver metas.js backend).
 function metaDelMes(metaAnio, mes) {
   return Array.isArray(metaAnio) ? Number(metaAnio[mes - 1] || 0) : Number(metaAnio || 0);
 }
+
+
 
 function resumenMeta(metaAnio) {
   if (!Array.isArray(metaAnio)) return `${money(metaAnio)}/mes`;
@@ -36,8 +34,7 @@ function resumenMeta(metaAnio) {
   return min === max ? `${money(min)}/mes` : `${money(min)} – ${money(max)}/mes`;
 }
 
-// Semáforo del % de alcance: mismo criterio que el Excel de facturación
-// (colorSemaforo en reportesFacturacion.service.js) — bueno / regular / bajo.
+
 function toneAlcance(porcentaje) {
   if (porcentaje === null) return 'bg-slate-50 text-slate-400';
   if (porcentaje >= 100) return 'bg-emerald-50 text-emerald-700 font-semibold';
@@ -221,7 +218,7 @@ function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, mi
   // El mes en curso queda fuera a proposito: si entrara con su cifra parcial,
   // un mes recien empezado arrastraria tambien los meses siguientes.
   // Se cruza el cambio de año hacia atras, para que en enero la ventana siga
-  // siendo octubre-noviembre-diciembre y no quede vacia.
+  
   const ventanaPromedio = () => {
     if (!esAnioActual) return [];
     const recogidos = [];
@@ -233,8 +230,7 @@ function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, mi
         anioCursor -= 1;
       }
       const delMes = unidades(anioCursor, mesCursor);
-      // Sin datos hacia atras no tiene sentido seguir: promediar ceros de meses
-      // que nunca se cargaron hundiria la proyeccion.
+      
       if (!delMes) break;
       recogidos.push({ unidades: delMes, venta: valor(anioCursor, mesCursor) });
       mesCursor -= 1;
@@ -394,6 +390,7 @@ function TablaAnio({ anio, anioAnterior, metaAnio, valor, unidades, esFuturo, mi
                   </td>
                 );
               }
+
               return (
                 <td key={mes} className={`px-2 py-1.5 text-right ${toneAlcance(porcentaje)}`}>
                   {porcentaje === null ? '—' : pct(porcentaje)}

@@ -17,6 +17,7 @@ import ProyeccionAnualPanel from '../../components/dashboard/ProyeccionAnualPane
 import RetencionClientesPanel from '../../components/dashboard/RetencionClientesPanel';
 import EmisorDiario from './EmisorDiario';
 import MargenPanel from './MargenPanel';
+import ProyeccionVolumenPanel from '../../components/dashboard/ProyeccionVolumenPanel';
 
 // Pestaña Margen. Para ocultarla mientras se ajusta,
 // cambiar a false.
@@ -531,6 +532,7 @@ export default function FacturacionDashboard({ data, filters, error }) {
       </section>
       <ProyeccionAnualPanel />
       <RetencionClientesPanel />
+      <ProyeccionVolumenPanel />
       </div>
       )}
     </div>
